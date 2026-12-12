@@ -253,15 +253,36 @@ TEST(BotDispatcher, RequiresMentionAndExactKeyword) {
   BotDispatcher dispatcher(config);
   ASSERT_TRUE(config.setEnabled(true));
 
+  auto channelRequest = [](const char* message, uint64_t requester_key = 1) {
+    BotRequestContext request = makeRequest(message, requester_key);
+    request.is_channel = true;
+    request.channel_name = "#bot";
+    return request;
+  };
+
   char reply[160];
-  EXPECT_TRUE(dispatch(dispatcher, makeRequest("@[MY-BOT] !PING"), 1000, reply, sizeof(reply)));
+  EXPECT_TRUE(
+      dispatch(dispatcher, channelRequest("@[MY-BOT] !PING"), 1000, reply, sizeof(reply)));
   EXPECT_STREQ("@[alice] hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
-  EXPECT_TRUE(dispatch(dispatcher, makeRequest("hello @[my-bot]: !PING", 2), 1500,
+  EXPECT_TRUE(dispatch(dispatcher, channelRequest("hello @[my-bot]: !PING", 2), 1500,
                         reply, sizeof(reply)));
 
-  EXPECT_FALSE(dispatch(dispatcher, makeRequest("!ping"), 2000, reply, sizeof(reply)));
-  EXPECT_FALSE(dispatch(dispatcher, makeRequest("@my-bot !ping"), 3000, reply, sizeof(reply)));
-  EXPECT_FALSE(dispatch(dispatcher, makeRequest("@[my-bot] !pinger"), 4000, reply, sizeof(reply)));
+  EXPECT_FALSE(dispatch(dispatcher, channelRequest("!ping"), 2000, reply, sizeof(reply)));
+  EXPECT_FALSE(dispatch(dispatcher, channelRequest("@my-bot !ping"), 3000, reply, sizeof(reply)));
+  EXPECT_FALSE(dispatch(dispatcher, channelRequest("@[my-bot] !pinger"), 4000, reply, sizeof(reply)));
+}
+
+TEST(BotDispatcher, NeverRequiresMentionInDirectMessage) {
+  MemoryBotConfigStore store;
+  BotConfig config(&store);
+  BotDispatcher dispatcher(config);
+  ASSERT_TRUE(config.setEnabled(true));
+  ASSERT_TRUE(config.setRequireMention(true));
+
+  char reply[160];
+  // In a DM the keyword alone is enough, without mentioning the bot name.
+  EXPECT_TRUE(dispatch(dispatcher, makeRequest("!ping"), 1000, reply, sizeof(reply)));
+  EXPECT_STREQ("@[alice] hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
 }
 
 TEST(BotDispatcher, SupportsKeywordWithoutMention) {

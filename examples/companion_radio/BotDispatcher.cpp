@@ -136,7 +136,10 @@ bool BotDispatcher::handleIncoming(const BotRequestContext& request, uint32_t no
   if (request.is_channel && !_config.channelAllowed(request.channel_name)) {
     return false;
   }
-  if (_config.requireMention() && !containsMention(request.message, request.mention_name)) {
+  // Mention is only required in channels. A DM addresses the bot directly, so
+  // there is no mention - the keyword alone is enough.
+  if (_config.requireMention() && request.is_channel &&
+      !containsMention(request.message, request.mention_name)) {
     return false;
   }
 
