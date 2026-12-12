@@ -32,6 +32,9 @@
 #include <helpers/SimpleMeshTables.h>
 #include <helpers/StaticPoolPacketManager.h>
 #include <target.h>
+#include "bot/BotConfig.h"
+#include "bot/BotDispatcher.h"
+#include "bot/store/DataStoreBotConfigStore.h"
 
 /* ---------------------------------- CONFIGURATION ------------------------------------- */
 
@@ -152,6 +155,9 @@ protected:
                             const char *text) override;
   void onChannelDataRecv(const mesh::GroupChannel &channel, mesh::Packet *pkt, uint16_t data_type,
                          const uint8_t *data, size_t data_len) override;
+  void handleBotDirectMessage(const ContactInfo &from, mesh::Packet *pkt, const char *text);
+  void handleBotChannelMessage(const mesh::GroupChannel &channel, mesh::Packet *pkt, const char *text);
+  bool sendBotDirectReply(const ContactInfo &recipient, const char *text);
 
   uint8_t onContactRequest(const ContactInfo &contact, uint32_t sender_timestamp, const uint8_t *data,
                            uint8_t len, uint8_t *reply) override;
@@ -217,6 +223,9 @@ private:
 
   DataStore* _store;
   NodePrefs _prefs;
+  DataStoreBotConfigStore _bot_config_store;
+  BotConfig _bot_config;
+  BotDispatcher _bot_dispatcher;
   uint32_t pending_login;
   uint32_t pending_status;
   uint32_t pending_telemetry, pending_discovery;   // pending _TELEMETRY_REQ

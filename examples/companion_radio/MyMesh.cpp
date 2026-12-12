@@ -6,6 +6,26 @@
 #endif
 #include <Mesh.h>
 
+namespace {
+
+uint64_t botHashBytes(uint64_t hash, const uint8_t* data, size_t length) {
+  while (length--) {
+    hash = (hash ^ *data++) * 1099511628211ULL;
+  }
+  return hash;
+}
+
+uint64_t botRequesterKey(const ContactInfo& from) {
+  return botHashBytes(1469598103934665603ULL, from.id.pub_key, PUB_KEY_SIZE);
+}
+
+uint64_t botChannelRequesterKey(uint8_t channel_index, const char* requester) {
+  uint64_t hash = botHashBytes(1469598103934665603ULL, &channel_index, 1);
+  return botHashBytes(hash, (const uint8_t*) requester, strlen(requester));
+}
+
+}  // namespace
+
 #define CMD_APP_START                 1
 #define CMD_SEND_TXT_MSG              2
 #define CMD_SEND_CHANNEL_TXT_MSG      3
@@ -511,9 +531,109 @@ void MyMesh::sendFloodScoped(const mesh::GroupChannel& channel, mesh::Packet* pk
   }
 }
 
+void MyMesh::handleBotDirectMessage(const ContactInfo &from, mesh::Packet *pkt, const char *text) {
+  BotRequestContext request = {};
+  request.requester = from.name;
+  request.message = text;
+  request.mention_name = _prefs.node_name;
+  request.location = _bot_config.location();
+  request.requester_key = botRequesterKey(from);
+  request.is_self = from.id.matches(self_id.pub_key);
+  request.direct_route = pkt->isRouteDirect();
+  request.hops = pkt->getPathHashCount();
+  request.path = pkt->path;
+  request.path_count = pkt->getPathHashCount();
+  request.path_hash_size = pkt->getPathHashSize();
+  request.path_byte_length = pkt->getPathByteLen();
+  request.snr = pkt->getSNR();
+  request.rssi = pkt->getRSSI();
+  request.max_reply_length = MAX_TEXT_LEN;
+
+  char reply[MAX_TEXT_LEN];
+  char command_id[BotConfig::MAX_COMMAND_ID_LENGTH + 1];
+  uint32_t now_millis = millis();
+  if (!_bot_dispatcher.handleIncoming(request, now_millis, reply, sizeof(reply),
+                                      command_id, sizeof(command_id))) {
+    return;
+  }
+  if (sendBotDirectReply(from, reply)) {
+    _bot_dispatcher.recordCooldown(request.requester_key, command_id, now_millis);
+  }
+}
+
+void MyMesh::handleBotChannelMessage(const mesh::GroupChannel &channel, mesh::Packet *pkt,
+                                     const char *text) {
+  const char* separator = strstr(text, ": ");
+  if (!separator) {
+    return;
+  }
+
+  size_t requester_length = separator - text;
+  if (requester_length == 0 || requester_length >= 32) {
+    return;
+  }
+
+  char requester[32];
+  memcpy(requester, text, requester_length);
+  requester[requester_length] = 0;
+
+  int channel_index = findChannelIdx(channel);
+  if (channel_index < 0) {
+    return;
+  }
+  ChannelDetails channel_details;
+  if (!getChannel(channel_index, channel_details)) {
+    return;
+  }
+
+  BotRequestContext request = {};
+  request.requester = requester;
+  request.message = separator + 2;
+  request.mention_name = _prefs.node_name;
+  request.location = _bot_config.location();
+  request.is_channel = true;
+  request.channel_name = channel_details.name;
+  request.requester_key = botChannelRequesterKey((uint8_t) channel_index, requester);
+  request.is_self = strcmp(requester, _prefs.node_name) == 0;
+  request.direct_route = pkt->isRouteDirect();
+  request.hops = pkt->getPathHashCount();
+  request.path = pkt->path;
+  request.path_count = pkt->getPathHashCount();
+  request.path_hash_size = pkt->getPathHashSize();
+  request.path_byte_length = pkt->getPathByteLen();
+  request.snr = pkt->getSNR();
+  request.rssi = pkt->getRSSI();
+
+  size_t sender_prefix_length = strlen(_prefs.node_name) + 2;
+  request.max_reply_length = MAX_TEXT_LEN > sender_prefix_length
+      ? MAX_TEXT_LEN - sender_prefix_length : 32;
+
+  char reply[MAX_TEXT_LEN];
+  char command_id[BotConfig::MAX_COMMAND_ID_LENGTH + 1];
+  uint32_t now_millis = millis();
+  if (!_bot_dispatcher.handleIncoming(request, now_millis, reply, sizeof(reply),
+                                      command_id, sizeof(command_id))) {
+    return;
+  }
+
+  mesh::GroupChannel reply_channel = channel;
+  uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
+  if (sendGroupMessage(timestamp, reply_channel, _prefs.node_name, reply, strlen(reply))) {
+    _bot_dispatcher.recordCooldown(request.requester_key, command_id, now_millis);
+  }
+}
+
+bool MyMesh::sendBotDirectReply(const ContactInfo &recipient, const char *text) {
+  uint32_t expected_ack = 0;
+  uint32_t estimated_timeout = 0;
+  uint32_t timestamp = getRTCClock()->getCurrentTimeUnique();
+  return sendMessage(recipient, timestamp, 0, text, expected_ack, estimated_timeout) != MSG_SEND_FAILED;
+}
+
 void MyMesh::onMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uint32_t sender_timestamp,
                            const char *text) {
   markConnectionActive(from); // in case this is from a server, and we have a connection
+  handleBotDirectMessage(from, pkt, text);
   queueMessage(from, TXT_TYPE_PLAIN, pkt, sender_timestamp, NULL, 0, text);
 }
 
@@ -539,11 +659,13 @@ void MyMesh::onSignedMessageRecv(const ContactInfo &from, mesh::Packet *pkt, uin
   markConnectionActive(from);
   // from.sync_since change needs to be persisted
   dirty_contacts_expiry = futureMillis(LAZY_CONTACTS_WRITE_DELAY);
+  handleBotDirectMessage(from, pkt, text);
   queueMessage(from, TXT_TYPE_SIGNED_PLAIN, pkt, sender_timestamp, sender_prefix, 4, text);
 }
 
 void MyMesh::onChannelMessageRecv(const mesh::GroupChannel &channel, mesh::Packet *pkt, uint32_t timestamp,
                                   const char *text) {
+  handleBotChannelMessage(channel, pkt, text);
   int i = 0;
   if (app_target_ver >= 3) {
     out_frame[i++] = RESP_CODE_CHANNEL_MSG_RECV_V3;
@@ -886,7 +1008,9 @@ void MyMesh::onSendTimeout() {}
 
 MyMesh::MyMesh(mesh::Radio &radio, mesh::RNG &rng, mesh::RTCClock &rtc, SimpleMeshTables &tables, DataStore& store)
     : BaseChatMesh(radio, *new ArduinoMillis(), rng, rtc, *new StaticPoolPacketManager(16), tables),
-      _serial(NULL), telemetry(MAX_PACKET_PAYLOAD - 4), _store(&store), _listener(NULL), _iter(0) {
+      _store(&store),
+      _bot_config_store(store), _bot_config(&_bot_config_store), _bot_dispatcher(_bot_config),
+      _serial(NULL), _listener(NULL), _iter(0), telemetry(MAX_PACKET_PAYLOAD - 4) {
   _iter_started = false;
   _cli_rescue = false;
   cli_command[0] = 0;
@@ -965,6 +1089,9 @@ void MyMesh::begin() {
 
   // load persisted prefs
   _store->loadPrefs(_prefs);
+  if (!_bot_dispatcher.loadConfiguration()) {
+    MESH_DEBUG_PRINTLN("WARNING: bot configuration is invalid; using defaults");
+  }
   sensors.node_lat = _prefs.node_lat;
   sensors.node_lon = _prefs.node_lon;
 
@@ -2084,6 +2211,11 @@ bool MyMesh::handleCommand(const char* command, uint32_t sender_timestamp, char*
 
   if (_prefs.getGpsPrefs()->handleCommand(command, sensors, reply)) {
     if (_prefs.getGpsPrefs()->isDirty()) { savePrefs(); }
+    return true;
+  }
+
+  if (_bot_dispatcher.handleCliCommand(command, reply)) {
+    if (_prefs.isDirty()) { savePrefs(); }
     return true;
   }
 
