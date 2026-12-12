@@ -282,7 +282,8 @@ TEST(BotDispatcher, NeverRequiresMentionInDirectMessage) {
   char reply[160];
   // In a DM the keyword alone is enough, without mentioning the bot name.
   EXPECT_TRUE(dispatch(dispatcher, makeRequest("!ping"), 1000, reply, sizeof(reply)));
-  EXPECT_STREQ("@[alice] hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
+  // A DM reply carries no requester mention.
+  EXPECT_STREQ("hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
 }
 
 TEST(BotDispatcher, SupportsKeywordWithoutMention) {
@@ -427,7 +428,7 @@ TEST(PingCommand, FormatsPathAndMetrics) {
 
   char reply[160];
   EXPECT_TRUE(dispatch(dispatcher, request, 1000, reply, sizeof(reply)));
-  EXPECT_STREQ("@[alice] hops=2 path=7A.2C snr=8.0dB rssi=-64dBm", reply);
+  EXPECT_STREQ("hops=2 path=7A.2C snr=8.0dB rssi=-64dBm", reply);
 }
 
 TEST(PingCommand, IncludesConfiguredLocation) {
@@ -442,7 +443,7 @@ TEST(PingCommand, IncludesConfiguredLocation) {
   request.location = config.location();
   char reply[160];
   EXPECT_TRUE(dispatch(dispatcher, request, 1000, reply, sizeof(reply)));
-  EXPECT_STREQ("@[alice] Pong aus 87656 hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
+  EXPECT_STREQ("Pong aus 87656 hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
 }
 
 TEST(PingCommand, TruncatesLongPathWithoutDroppingMetrics) {

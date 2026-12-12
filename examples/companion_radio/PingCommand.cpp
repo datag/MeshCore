@@ -68,12 +68,20 @@ size_t PingCommand::handle(const BotRequestContext& request, char* reply, size_t
   const char* location = request.location ? request.location : "";
   char prefix[160];
   int prefix_length;
+  // The requester mention is only needed in a channel to address the sender.
+  // In a DM the reply goes straight back to that one node.
   if (*location) {
-    prefix_length = snprintf(prefix, sizeof(prefix), "@[%s] Pong aus %s hops=%u path=",
-                             requester, location, (unsigned int) request.hops);
+    prefix_length = request.is_channel
+        ? snprintf(prefix, sizeof(prefix), "@[%s] Pong aus %s hops=%u path=",
+                   requester, location, (unsigned int) request.hops)
+        : snprintf(prefix, sizeof(prefix), "Pong aus %s hops=%u path=",
+                   location, (unsigned int) request.hops);
   } else {
-    prefix_length = snprintf(prefix, sizeof(prefix), "@[%s] hops=%u path=",
-                             requester, (unsigned int) request.hops);
+    prefix_length = request.is_channel
+        ? snprintf(prefix, sizeof(prefix), "@[%s] hops=%u path=",
+                   requester, (unsigned int) request.hops)
+        : snprintf(prefix, sizeof(prefix), "hops=%u path=",
+                   (unsigned int) request.hops);
   }
   char suffix[64];
   int suffix_length = snprintf(suffix, sizeof(suffix), " snr=%.1fdB rssi=%.0fdBm",
