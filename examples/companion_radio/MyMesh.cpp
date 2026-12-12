@@ -539,6 +539,7 @@ void MyMesh::handleBotDirectMessage(const ContactInfo &from, mesh::Packet *pkt, 
   request.location = _bot_config.location();
   request.requester_key = botRequesterKey(from);
   request.is_self = from.id.matches(self_id.pub_key);
+  request.use_emoji = _bot_config.useEmoji();
   request.direct_route = pkt->isRouteDirect();
   request.hops = pkt->getPathHashCount();
   request.path = pkt->path;
@@ -595,6 +596,7 @@ void MyMesh::handleBotChannelMessage(const mesh::GroupChannel &channel, mesh::Pa
   request.channel_name = channel_details.name;
   request.requester_key = botChannelRequesterKey((uint8_t) channel_index, requester);
   request.is_self = strcmp(requester, _prefs.node_name) == 0;
+  request.use_emoji = _bot_config.useEmoji();
   request.direct_route = pkt->isRouteDirect();
   request.hops = pkt->getPathHashCount();
   request.path = pkt->path;

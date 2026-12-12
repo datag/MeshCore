@@ -240,6 +240,24 @@ bool BotDispatcher::handleCliCommand(const char* command, char* reply) {
     return true;
   }
 
+  if (exactCommand(command, "get bot.use_emoji")) {
+    snprintf(reply, 32, "> %d", _config.useEmoji() ? 1 : 0);
+    return true;
+  }
+  if (startsWith(command, "set bot.use_emoji ")) {
+    bool enabled = false;
+    if (!parseBool(command + strlen("set bot.use_emoji "), &enabled)) {
+      strcpy(reply, "Error, expected 0 or 1");
+      return true;
+    }
+    if (!_config.setUseEmoji(enabled)) {
+      strcpy(reply, "Error, could not save configuration");
+      return true;
+    }
+    strcpy(reply, "OK");
+    return true;
+  }
+
   if (exactCommand(command, "get bot.cooldown")) {
     snprintf(reply, 32, "> %lu", (unsigned long) _config.cooldownSeconds());
     return true;

@@ -138,6 +138,7 @@ TEST(BotConfig, UsesSafeDefaults) {
   EXPECT_FALSE(config.enabled());
   EXPECT_TRUE(config.requireMention());
   EXPECT_TRUE(config.ignoreSelf());
+  EXPECT_FALSE(config.useEmoji());
   EXPECT_EQ(60U, config.cooldownSeconds());
   EXPECT_STREQ("", config.location());
   EXPECT_STREQ("#bot", config.channels());
@@ -181,6 +182,7 @@ TEST(BotConfig, PersistsGlobalCommandAndLocationSettings) {
   ASSERT_TRUE(config.setCooldownSeconds(90));
   ASSERT_TRUE(config.setLocation("87656"));
   ASSERT_TRUE(config.setChannels("#bot,Ops Room"));
+  ASSERT_TRUE(config.setUseEmoji(true));
   ASSERT_TRUE(config.setCommandKeyword("ping", "ping"));
   ASSERT_TRUE(config.setCommandEnabled("ping", false));
 
@@ -189,6 +191,7 @@ TEST(BotConfig, PersistsGlobalCommandAndLocationSettings) {
   EXPECT_TRUE(loaded.enabled());
   EXPECT_FALSE(loaded.requireMention());
   EXPECT_FALSE(loaded.ignoreSelf());
+  EXPECT_TRUE(loaded.useEmoji());
   EXPECT_EQ(90U, loaded.cooldownSeconds());
   EXPECT_STREQ("87656", loaded.location());
   EXPECT_STREQ("#bot,Ops Room", loaded.channels());
@@ -469,6 +472,39 @@ TEST(PingCommand, TruncatesLongPathWithoutDroppingMetrics) {
   EXPECT_NE(std::string::npos, std::string(reply).find("rssi="));
 }
 
+TEST(PingCommand, AppendsEmojiWhenEnabled) {
+  MemoryBotConfigStore store;
+  BotConfig config(&store);
+  BotDispatcher dispatcher(config);
+  ASSERT_TRUE(config.setEnabled(true));
+  ASSERT_TRUE(config.setRequireMention(false));
+  ASSERT_TRUE(config.setCooldownSeconds(0));
+
+  char reply[160];
+  BotRequestContext request = makeRequest("!ping");
+  // Default off: no emoji.
+  EXPECT_TRUE(dispatch(dispatcher, request, 1000, reply, sizeof(reply)));
+  EXPECT_STREQ("hops=2 path=- snr=8.0dB rssi=-64dBm", reply);
+
+  // Enabled: a space and a UTF-8 emoji are appended.
+  request.use_emoji = true;
+  EXPECT_TRUE(dispatch(dispatcher, request, 2000, reply, sizeof(reply)));
+  const char* base = "hops=2 path=- snr=8.0dB rssi=-64dBm";
+  EXPECT_EQ(0, strncmp(reply, base, strlen(base)));
+  EXPECT_EQ(' ', reply[strlen(base)]);
+  // The trailing field is a multi-byte UTF-8 emoji.
+  EXPECT_TRUE(((unsigned char) reply[strlen(base) + 1] & 0x80) != 0);
+
+  // A different request selects a different emoji (pseudo-random).
+  BotRequestContext other = makeRequest("!ping", 99);
+  other.use_emoji = true;
+  other.snr = 4.5f;
+  other.rssi = -90.0f;
+  char other_reply[160];
+  EXPECT_TRUE(dispatch(dispatcher, other, 3000, other_reply, sizeof(other_reply)));
+  EXPECT_STRNE(reply, other_reply);
+}
+
 TEST(BotDispatcher, HandlesConfigurationCli) {
   MemoryBotConfigStore store;
   BotConfig config(&store);
@@ -494,6 +530,11 @@ TEST(BotDispatcher, HandlesConfigurationCli) {
   EXPECT_STREQ("OK", reply);
   EXPECT_TRUE(dispatcher.handleCliCommand("get bot.channels", reply));
   EXPECT_STREQ("> #bot,Ops", reply);
+
+  EXPECT_TRUE(dispatcher.handleCliCommand("set bot.use_emoji 1", reply));
+  EXPECT_STREQ("OK", reply);
+  EXPECT_TRUE(dispatcher.handleCliCommand("get bot.use_emoji", reply));
+  EXPECT_STREQ("> 1", reply);
 
   EXPECT_TRUE(dispatcher.handleCliCommand("get bot.commands", reply));
   EXPECT_STREQ("> ping=ping=1", reply);

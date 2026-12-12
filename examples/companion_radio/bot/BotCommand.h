@@ -11,6 +11,7 @@ struct BotRequestContext {
   uint64_t requester_key;
   bool is_self;
   bool is_channel;
+  bool use_emoji;
   const char* channel_name;
   bool direct_route;
   uint8_t hops;

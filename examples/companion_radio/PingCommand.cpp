@@ -7,6 +7,52 @@ namespace {
 
 const char HEX_DIGITS[] = "0123456789ABCDEF";
 
+// Positive, long-supported emojis as UTF-8 string literals.
+const char* const POSITIVE_EMOJIS[] = {
+    "\xF0\x9F\xA4\x97",  // U+1F917 Hugging Face
+    "\xF0\x9F\x8E\x89",  // U+1F389 Party Popper
+    "\xF0\x9F\x91\x8D",  // U+1F44D Thumbs Up
+    "\xF0\x9F\x92\xAA",  // U+1F4AA Flexed Biceps
+    "\xF0\x9F\x8C\x9E",  // U+1F31E Sun with Face
+    "\xF0\x9F\x8C\x88",  // U+1F308 Rainbow
+    "\xF0\x9F\x9A\x80",  // U+1F680 Rocket
+    "\xE2\xAD\x90",      // U+2B50 Star
+    "\xF0\x9F\x8D\x80",  // U+1F340 Four Leaf Clover
+    "\xF0\x9F\x8C\xBB",  // U+1F33B Sunflower
+    "\xF0\x9F\xA5\xB3",  // U+1F973 Partying Face
+    "\xF0\x9F\x92\x9A",  // U+1F49A Green Heart
+};
+const int NUM_POSITIVE_EMOJIS = sizeof(POSITIVE_EMOJIS) / sizeof(POSITIVE_EMOJIS[0]);
+
+union FloatBits {
+  float f;
+  uint32_t u;
+};
+
+// Pseudo-random but deterministic per request: varying fields produce varying
+// emojis, identical inputs stay reproducible so tests stay stable.
+size_t pickEmoji(const BotRequestContext& request) {
+  uint32_t hash = 2166136261U;
+  const char* requester = request.requester ? request.requester : "";
+  for (const unsigned char* p = (const unsigned char*) requester; *p; p++) {
+    hash = (hash ^ *p) * 16777619U;
+  }
+  const char* location = request.location ? request.location : "";
+  for (const unsigned char* p = (const unsigned char*) location; *p; p++) {
+    hash = (hash ^ *p) * 16777619U;
+  }
+  hash = (hash ^ (uint32_t) request.requester_key) * 16777619U;
+  hash = (hash ^ (uint32_t) (request.requester_key >> 32)) * 16777619U;
+  hash = (hash ^ (uint32_t) request.hops) * 16777619U;
+  FloatBits snr_bits;
+  FloatBits rssi_bits;
+  snr_bits.f = request.snr;
+  rssi_bits.f = request.rssi;
+  hash = (hash ^ snr_bits.u) * 16777619U;
+  hash = (hash ^ rssi_bits.u) * 16777619U;
+  return hash % (uint32_t) NUM_POSITIVE_EMOJIS;
+}
+
 void formatPath(const BotRequestContext& request, char* output, size_t output_size) {
   if (!output || output_size == 0) {
     return;
@@ -106,6 +152,16 @@ size_t PingCommand::handle(const BotRequestContext& request, char* reply, size_t
   if (written < 0 || (size_t) written >= reply_size) {
     reply[0] = 0;
     return 0;
+  }
+
+  if (request.use_emoji) {
+    const char* emoji = POSITIVE_EMOJIS[pickEmoji(request)];
+    size_t emoji_length = strlen(emoji);
+    if ((size_t) written + 1 + emoji_length < reply_size) {
+      strcpy(reply + written, " ");
+      strcpy(reply + written + 1, emoji);
+      written += 1 + (int) emoji_length;
+    }
   }
   return (size_t) written;
 }

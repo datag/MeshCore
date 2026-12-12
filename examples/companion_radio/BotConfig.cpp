@@ -12,7 +12,8 @@ const uint8_t BOT_CONFIG_MAX_BLOB_LENGTH = 255;
 const uint8_t BOT_CONFIG_FLAG_ENABLED = 0x01;
 const uint8_t BOT_CONFIG_FLAG_REQUIRE_MENTION = 0x02;
 const uint8_t BOT_CONFIG_FLAG_IGNORE_SELF = 0x04;
-const uint8_t BOT_CONFIG_KNOWN_FLAGS = 0x07;
+const uint8_t BOT_CONFIG_FLAG_USE_EMOJI = 0x08;
+const uint8_t BOT_CONFIG_KNOWN_FLAGS = 0x0F;
 const uint8_t BOT_CONFIG_ENABLED_OVERRIDE_DISABLED = 1;
 const uint8_t BOT_CONFIG_ENABLED_OVERRIDE_ENABLED = 2;
 const char* BOT_CONFIG_DEFAULT_CHANNELS = "#bot";
@@ -106,6 +107,16 @@ bool BotConfig::setIgnoreSelf(bool ignore) {
   _ignore_self = ignore;
   if (!save()) {
     _ignore_self = previous;
+    return false;
+  }
+  return true;
+}
+
+bool BotConfig::setUseEmoji(bool enabled) {
+  bool previous = _use_emoji;
+  _use_emoji = enabled;
+  if (!save()) {
+    _use_emoji = previous;
     return false;
   }
   return true;
@@ -392,6 +403,7 @@ void BotConfig::reset() {
   _enabled = DEFAULT_ENABLED;
   _require_mention = DEFAULT_REQUIRE_MENTION;
   _ignore_self = DEFAULT_IGNORE_SELF;
+  _use_emoji = DEFAULT_USE_EMOJI;
   _cooldown_seconds = DEFAULT_COOLDOWN_SECONDS;
   _location[0] = 0;
   strncpy(_channels, BOT_CONFIG_DEFAULT_CHANNELS, sizeof(_channels) - 1);
@@ -446,6 +458,9 @@ bool BotConfig::serialize(uint8_t* output, uint8_t* length) const {
   }
   if (_ignore_self) {
     flags |= BOT_CONFIG_FLAG_IGNORE_SELF;
+  }
+  if (_use_emoji) {
+    flags |= BOT_CONFIG_FLAG_USE_EMOJI;
   }
   output[used++] = flags;
   output[used++] = (uint8_t) _command_count;
@@ -629,6 +644,7 @@ bool BotConfig::parse(const uint8_t* data, uint8_t length) {
   _enabled = (flags & BOT_CONFIG_FLAG_ENABLED) != 0;
   _require_mention = (flags & BOT_CONFIG_FLAG_REQUIRE_MENTION) != 0;
   _ignore_self = (flags & BOT_CONFIG_FLAG_IGNORE_SELF) != 0;
+  _use_emoji = (flags & BOT_CONFIG_FLAG_USE_EMOJI) != 0;
   _cooldown_seconds = cooldown_seconds;
   strncpy(_location, location, sizeof(_location) - 1);
   _location[sizeof(_location) - 1] = 0;

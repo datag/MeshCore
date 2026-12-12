@@ -15,6 +15,7 @@ public:
   static const bool DEFAULT_ENABLED = false;
   static const bool DEFAULT_REQUIRE_MENTION = true;
   static const bool DEFAULT_IGNORE_SELF = true;
+  static const bool DEFAULT_USE_EMOJI = false;
   static const uint32_t DEFAULT_COOLDOWN_SECONDS = 60;
   static const uint32_t MAX_COOLDOWN_SECONDS = 86400;
   static const int MAX_COMMANDS = 4;
@@ -32,6 +33,7 @@ public:
   bool enabled() const { return _enabled; }
   bool requireMention() const { return _require_mention; }
   bool ignoreSelf() const { return _ignore_self; }
+  bool useEmoji() const { return _use_emoji; }
   uint32_t cooldownSeconds() const { return _cooldown_seconds; }
   const char* location() const { return _location; }
   const char* channels() const { return _channels; }
@@ -39,6 +41,7 @@ public:
   bool setEnabled(bool enabled);
   bool setRequireMention(bool required);
   bool setIgnoreSelf(bool ignore);
+  bool setUseEmoji(bool enabled);
   bool setCooldownSeconds(uint32_t seconds);
   bool setLocation(const char* location);
   bool setChannels(const char* channels);
@@ -69,6 +72,7 @@ private:
   bool _enabled;
   bool _require_mention;
   bool _ignore_self;
+  bool _use_emoji;
   uint32_t _cooldown_seconds;
   char _location[MAX_LOCATION_LENGTH + 1];
   char _channels[MAX_CHANNEL_ALLOWLIST_LENGTH + 1];
